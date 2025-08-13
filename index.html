@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Drag-and-Drop Form Builder</title>
+    <!-- Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SortableJS for drag-and-drop functionality -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <!-- Signature Pad for the signature field -->
+    <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Custom base styles */
+        body { font-family: 'Inter', sans-serif; }
+        .toolbox-item, .form-field, .layout-column { cursor: grab; transition: all 0.2s; }
+        .form-canvas { min-height: 400px; border-style: dashed; transition: background-color 0.3s; }
+        .layout-column { min-height: 100px; border: 1px dashed #cbd5e1; padding: 0.5rem; }
+        .ghost-class { opacity: 0.5; background: #c8ebfb; border-radius: 8px; }
+        .sortable-chosen { cursor: grabbing; }
+        .star-rating svg { cursor: pointer; }
+        .signature-pad-container { border: 1px solid #e2e8f0; border-radius: 0.375rem; }
+        .page-break { text-align: center; border-top: 2px dashed #60a5fa; margin: 1.5rem 0; padding-top: 0.5rem; color: #60a5fa; font-weight: 600; }
+        .modal-container { background-color: rgba(0,0,0,0.5); }
+        .form-page { display: none; }
+        .form-page.active { display: block; }
+
+        /* --- THEME STYLES --- */
+        .theme-light .bg-card { background-color: #ffffff; }
+        .theme-light .bg-body { background-color: #f1f5f9; }
+        .theme-light .text-header { color: #1e293b; }
+        .theme-light .text-body { color: #334155; }
+        .theme-light .border-default { border-color: #e2e8f0; }
+        .theme-light .signature-pad-container { border-color: #e2e8f0; }
+
+        .theme-dark .bg-card { background-color: #1e293b; }
+        .theme-dark .bg-body { background-color: #0f172a; }
+        .theme-dark .text-header { color: #f1f5f9; }
+        .theme-dark .text-body { color: #cbd5e1; }
+        .theme-dark .border-default { border-color: #334155; }
+        .theme-dark .properties-panel { background-color: #1a2436; }
+        .theme-dark input, .theme-dark textarea, .theme-dark select { background-color: #334155; border-color: #475569; color: #f1f5f9; }
+        .theme-dark .form-canvas { background-color: #1a2436; border-color: #475569; }
+        .theme-dark .form-field:hover { background-color: #334155; }
+        .theme-dark .signature-pad-container { border-color: #475569; }
+
+        .theme-professional .bg-card { background-color: #ffffff; }
+        .theme-professional .bg-body { background-color: #eef2f7; }
+        .theme-professional .text-header { color: #2d3748; }
+        .theme-professional .text-body { color: #4a5568; }
+        .theme-professional .border-default { border-color: #d2d6dc; }
+        .theme-professional #header-controls button, .theme-professional .modal-button { background-color: #4299e1; color: white; }
+        .theme-professional #header-controls button:hover, .theme-professional .modal-button:hover { background-color: #3182ce; }
+        .theme-professional .signature-pad-container { border-color: #d2d6dc; }
+    </style>
+    <!-- Google Fonts for a nicer typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body id="main-body" class="bg-body text-body transition-colors duration-300">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-4">
+            <h1 class="text-3xl md:text-4xl font-bold text-header">Pro Form Builder</h1>
+            <p class="text-md md:text-lg text-body mt-2">With Multi-Column, Custom Validation, and Live Preview.</p>
+        </header>
+
+        <!-- Header Controls -->
+        <div id="header-controls" class="flex flex-wrap justify-center items-center gap-4 mb-8 p-4 bg-card border-default rounded-lg shadow-md">
+            <div>
+                <label for="theme-selector" class="font-semibold mr-2 text-header">Theme:</label>
+                <select id="theme-selector" class="p-2 border border-default rounded-md">
+                    <option value="theme-light">Light</option>
+                    <option value="theme-dark">Dark</option>
+                    <option value="theme-professional">Professional</option>
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <button id="save-btn" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition-all">Save</button>
+                <button id="load-btn" class="bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700 transition-all">Load</button>
+                <button id="preview-btn" class="bg-purple-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-purple-700 transition-all">Live Preview</button>
+                <button id="clear-btn" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition-all">Clear All</button>
+            </div>
+            <div id="save-confirm" class="text-green-500 font-semibold opacity-0 transition-opacity duration-500">Form Saved!</div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+            <!-- Toolbox Panel -->
+            <aside class="lg:col-span-3 bg-card border-default p-6 rounded-lg shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 border-b border-default pb-2 text-header">Toolbox</h2>
+                <div id="toolbox-categories">
+                    <!-- Categories will be generated here -->
+                </div>
+            </aside>
+
+            <!-- Main Content -->
+            <main class="lg:col-span-9 grid grid-cols-1 xl:grid-cols-3 gap-8">
+                <div class="xl:col-span-2 bg-card border-default p-6 rounded-lg shadow-lg">
+                    <h2 class="text-2xl font-semibold mb-4 border-b border-default pb-2 text-header">Form Canvas</h2>
+                    <div id="form-canvas" class="p-4 border-2 border-default rounded-lg"></div>
+                </div>
+                <div class="xl:col-span-1 properties-panel bg-card border-default p-6 rounded-lg shadow-lg overflow-y-auto">
+                    <h2 class="text-2xl font-semibold mb-4 border-b border-default pb-2 text-header">Properties</h2>
+                    <div id="properties-panel">
+                        <p class="text-gray-500">Select a field to see its properties.</p>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- Output Section -->
+        <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div class="bg-card border-default p-6 rounded-lg shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 text-header">Generated Form JSON</h2>
+                <pre id="json-output" class="bg-gray-800 text-white p-4 rounded-lg overflow-x-auto text-sm h-96"><code>{}</code></pre>
+            </div>
+            <div class="bg-card border-default p-6 rounded-lg shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 text-header">Rendered Form HTML</h2>
+                <pre id="html-output" class="bg-gray-800 text-white p-4 rounded-lg overflow-x-auto text-sm h-96"><code>&lt;!-- Form HTML will appear here --&gt;</code></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="preview-modal" class="modal-container fixed inset-0 z-50 hidden items-center justify-center p-4">
+        <div class="absolute inset-0" id="preview-modal-overlay"></div>
+        <div class="bg-card rounded-lg shadow-xl p-8 w-full max-w-3xl max-h-[90vh] overflow-y-auto relative">
+            <h2 class="text-2xl font-bold mb-4 text-header">Form Preview</h2>
+            <div id="preview-content"></div>
+            <button id="close-preview-btn" class="absolute top-4 right-4 text-2xl font-bold text-body hover:text-red-500">&times;</button>
+        </div>
+    </div>
+    <div id="confirm-modal" class="modal-container fixed inset-0 z-50 hidden items-center justify-center p-4">
+        <div class="absolute inset-0"></div>
+        <div class="bg-card rounded-lg shadow-xl p-8 w-full max-w-md relative">
+            <h2 id="confirm-title" class="text-xl font-bold mb-4 text-header">Are you sure?</h2>
+            <p id="confirm-message" class="text-body mb-6">This action cannot be undone.</p>
+            <div class="flex justify-end gap-4">
+                <button id="confirm-cancel-btn" class="modal-button bg-gray-500 text-white font-bold py-2 px-4 rounded">Cancel</button>
+                <button id="confirm-ok-btn" class="modal-button bg-red-600 text-white font-bold py-2 px-4 rounded">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- FORM BUILDER SCRIPT ---
+        const FormBuilder = (() => {
+            // --- MODEL ---
+            const availableFields = {
+                layout: [
+                    { type: 'columns', label: '2 Columns', iconClass: 'fas fa-columns' },
+                    { type: 'page_break', label: 'Page Break', iconClass: 'fas fa-file-alt' }
+                ],
+                standard: [
+                    { type: 'text', label: 'Text Input', iconClass: 'fas fa-font' },
+                    { type: 'email', label: 'Email', iconClass: 'fas fa-envelope' },
+                    { type: 'password', label: 'Password', iconClass: 'fas fa-lock' },
+                    { type: 'textarea', label: 'Text Area', iconClass: 'fas fa-paragraph' },
+                    { type: 'number', label: 'Number', iconClass: 'fas fa-hashtag' },
+                    { type: 'date', label: 'Date Picker', iconClass: 'fas fa-calendar-alt' },
+                ],
+                advanced: [
+                    { type: 'checkbox', label: 'Checkbox', iconClass: 'fas fa-check-square' },
+                    { type: 'radio', label: 'Radio Group', iconClass: 'fas fa-dot-circle' },
+                    { type: 'select', label: 'Dropdown', iconClass: 'fas fa-caret-square-down' },
+                    { type: 'file', label: 'File Upload', iconClass: 'fas fa-file-upload' },
+                    { type: 'starRating', label: 'Star Rating', iconClass: 'fas fa-star' },
+                    { type: 'signature', label: 'Signature', iconClass: 'fas fa-signature' },
+                    { type: 'calculation', label: 'Calculated', iconClass: 'fas fa-calculator' }
+                ]
+            };
+
+            // --- STATE ---
+            let formFields = [];
+            let selectedFieldId = null;
+
+            // --- DOM REFERENCES ---
+            const mainBody = document.getElementById('main-body');
+            const toolboxCategories = document.getElementById('toolbox-categories');
+            const formCanvas = document.getElementById('form-canvas');
+            const propertiesPanel = document.getElementById('properties-panel');
+            const jsonOutput = document.getElementById('json-output');
+            const htmlOutput = document.getElementById('html-output');
+            const themeSelector = document.getElementById('theme-selector');
+            const saveBtn = document.getElementById('save-btn');
+            const loadBtn = document.getElementById('load-btn');
+            const previewBtn = document.getElementById('preview-btn');
+            const clearBtn = document.getElementById('clear-btn');
+            const previewModal = document.getElementById('preview-modal');
+            const previewContent = document.getElementById('preview-content');
+            const closePreviewBtn = document.getElementById('close-preview-btn');
+            const saveConfirm = document.getElementById('save-confirm');
+            const previewModalOverlay = document.getElementById('preview-modal-overlay');
+            const confirmModal = document.getElementById('confirm-modal');
+            const confirmOkBtn = document.getElementById('confirm-ok-btn');
+            const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
+
+            // --- HELPER & LOGIC FUNCTIONS ---
+            const createFieldObject = (type) => {
+                const flatFields = Object.values(availableFields).flat();
+                const fieldInfo = flatFields.find(f => f.type === type) || {};
+                const baseField = {
+                    id: `field_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                    type: type,
+                    label: `New ${fieldInfo.label || 'Field'}`,
+                    placeholder: '', required: false, helpText: '',
+                    validation: { requiredMessage: '' },
+                };
+
+                if (type === 'columns') baseField.columns = [[], []];
+                else if (type === 'radio' || type === 'select') baseField.options = ['Option 1', 'Option 2', 'Option 3'];
+                else if (type === 'starRating') baseField.maxStars = 5;
+                else if (type === 'calculation') baseField.formula = '';
+                else if (type === 'text' || type === 'textarea') { baseField.validation.minLength = ''; baseField.validation.maxLength = ''; }
+                else if (type === 'number') { baseField.validation.min = ''; baseField.validation.max = ''; }
+                return baseField;
+            };
+
+            const deepClone = (obj) => JSON.parse(JSON.stringify(obj));
+
+            const getFieldById = (id, fields = formFields) => {
+                for (const field of fields) {
+                    if (field.id === id) return field;
+                    if (field.type === 'columns') {
+                        for (const col of field.columns) {
+                            const found = getFieldById(id, col);
+                            if (found) return found;
+                        }
+                    }
+                }
+                return null;
+            };
+
+            const deleteFieldById = (id, fields = formFields) => {
+                for (let i = 0; i < fields.length; i++) {
+                    if (fields[i].id === id) { fields.splice(i, 1); return true; }
+                    if (fields[i].type === 'columns') {
+                        for (const col of fields[i].columns) { if (deleteFieldById(id, col)) return true; }
+                    }
+                }
+                return false;
+            };
+            
+            const getAllFieldsFlat = (fields = formFields) => {
+                let flatList = [];
+                fields.forEach(field => {
+                    if (field.type === 'columns') {
+                        field.columns.forEach(col => {
+                            flatList.push(...getAllFieldsFlat(col));
+                        });
+                    } else {
+                        flatList.push(field);
+                    }
+                });
+                return flatList;
+            };
+            
+            const findAndInsertField = (targetId, newField, fields = formFields) => {
+                for (let i = 0; i < fields.length; i++) {
+                    if (fields[i].id === targetId) {
+                        fields.splice(i + 1, 0, newField);
+                        return true;
+                    }
+                    if (fields[i].type === 'columns') {
+                        for (const col of fields[i].columns) {
+                            if (findAndInsertField(targetId, newField, col)) return true;
+                        }
+                    }
+                }
+                return false;
+            };
+
+            // --- SORTABLE ---
+            const initSortable = (element, groupOptionsOrName = 'shared', sort = true) => {
+                const group = typeof groupOptionsOrName === 'string' ? { name: groupOptionsOrName } : groupOptionsOrName;
+                new Sortable(element, {
+                    group: group, animation: 150, ghostClass: 'ghost-class', sort: sort,
+                    onAdd: (evt) => {
+                        if (evt.from.id.includes('toolbox')) {
+                            const itemEl = evt.item;
+                            const fieldType = itemEl.getAttribute('data-field-type');
+                            const newField = createFieldObject(fieldType);
+                            const targetArray = getTargetArrayFromElement(evt.to);
+                            targetArray.splice(evt.newIndex, 0, newField);
+                            itemEl.parentNode.removeChild(itemEl);
+                        }
+                    },
+                    onEnd: (evt) => {
+                        const sourceArray = getTargetArrayFromElement(evt.from);
+                        const targetArray = getTargetArrayFromElement(evt.to);
+                        if (!sourceArray) { renderCanvas(); return; }
+                        const [movedItem] = sourceArray.splice(evt.oldIndex, 1);
+                        if (movedItem) { targetArray.splice(evt.newIndex, 0, movedItem); }
+                        renderCanvas();
+                    }
+                });
+            };
+
+            const getTargetArrayFromElement = (element) => {
+                if (element.id.includes('toolbox')) return null;
+                if (element.id === 'form-canvas') return formFields;
+                if (element.classList.contains('layout-column')) {
+                    const colIndex = parseInt(element.dataset.colIndex);
+                    const layoutId = element.closest('.form-field[data-field-type="columns"]').dataset.fieldId;
+                    const layoutField = getFieldById(layoutId);
+                    if (layoutField) return layoutField.columns[colIndex];
+                }
+                return null;
+            };
+
+            // --- RENDER FUNCTIONS ---
+            const renderToolbox = () => {
+                toolboxCategories.innerHTML = '';
+                for (const category in availableFields) {
+                    const categoryTitle = document.createElement('h3');
+                    categoryTitle.className = 'text-lg font-semibold mt-4 mb-2 text-header capitalize';
+                    categoryTitle.textContent = category;
+                    toolboxCategories.appendChild(categoryTitle);
+                    const toolbox = document.createElement('div');
+                    toolbox.id = `toolbox-${category}`;
+                    toolbox.className = 'grid grid-cols-2 gap-4';
+                    availableFields[category].forEach(field => {
+                        const div = document.createElement('div');
+                        div.className = 'toolbox-item bg-gray-200 p-3 rounded-lg text-center font-medium hover:bg-blue-500 hover:text-white transition-all flex items-center justify-center gap-2';
+                        div.setAttribute('data-field-type', field.type);
+                        div.innerHTML = `<i class="${field.iconClass} w-4"></i><span>${field.label}</span>`;
+                        toolbox.appendChild(div);
+                    });
+                    toolboxCategories.appendChild(toolbox);
+                    initSortable(toolbox, { name: 'shared', pull: 'clone', put: false }, false);
+                }
+            };
+
+            const renderCanvas = () => {
+                formCanvas.innerHTML = '';
+                formFields.forEach(field => formCanvas.appendChild(createFieldElement(field)));
+                updateOutputs();
+                formCanvas.dispatchEvent(new CustomEvent('formUpdated', { detail: { fields: formFields } }));
+            };
+
+            const createFieldElement = (field) => {
+                if (!field || !field.type) return document.createElement('div');
+                if (field.type === 'columns') return createColumnsElement(field);
+                if (field.type === 'page_break') {
+                    const div = document.createElement('div');
+                    div.className = 'page-break';
+                    div.textContent = 'Page Break';
+                    div.setAttribute('data-field-id', field.id);
+                    return div;
+                }
+                const fieldWrapper = document.createElement('div');
+                fieldWrapper.className = `form-field p-4 mb-2 border rounded-lg relative ${selectedFieldId === field.id ? 'border-blue-500 bg-blue-50' : 'border-default'}`;
+                fieldWrapper.setAttribute('data-field-id', field.id);
+                let fieldHtml = `<div class="flex justify-between items-start"><label class="block font-semibold mb-1">${field.label} ${field.required ? '<span class="text-red-500">*</span>' : ''}</label><div class="flex gap-2 text-gray-400"><i class="fas fa-copy cursor-pointer hover:text-blue-500 duplicate-btn" data-field-id="${field.id}"></i><i class="fas fa-trash cursor-pointer hover:text-red-500 delete-btn" data-field-id="${field.id}"></i></div></div>`;
+                switch (field.type) {
+                    case 'textarea': fieldHtml += `<textarea class="w-full p-2 border border-default rounded-md" placeholder="${field.placeholder}" disabled></textarea>`; break;
+                    case 'select': fieldHtml += `<select class="w-full p-2 border border-default rounded-md" disabled>${(field.options || []).map(opt => `<option>${opt}</option>`).join('')}</select>`; break;
+                    case 'checkbox': fieldHtml += `<div><input type="checkbox" disabled> <span class="ml-2">${field.label}</span></div>`; break;
+                    case 'radio': fieldHtml += `<div>${(field.options || []).map(opt => `<label class="mr-4"><input type="radio" name="${field.id}" disabled> ${opt}</label>`).join('')}</div>`; break;
+                    case 'starRating':
+                        fieldHtml += '<div class="star-rating flex">';
+                        for (let i = 1; i <= (field.maxStars || 5); i++) fieldHtml += `<svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20"><path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z"/></svg>`;
+                        fieldHtml += '</div>';
+                        break;
+                    case 'signature': fieldHtml += `<div class="bg-white signature-pad-container"><canvas></canvas></div>`; break;
+                    case 'calculation': fieldHtml += `<input type="text" class="w-full p-2 border border-default rounded-md bg-gray-200" value="[Calculation: ${field.formula || 'Not set'}]" disabled>`; break;
+                    default: fieldHtml += `<input type="${field.type}" class="w-full p-2 border border-default rounded-md" placeholder="${field.placeholder}" disabled>`;
+                }
+                if (field.helpText) fieldHtml += `<p class="text-sm text-gray-500 mt-1">${field.helpText}</p>`;
+                fieldWrapper.innerHTML = fieldHtml;
+                return fieldWrapper;
+            };
+
+            const createColumnsElement = (field) => {
+                const layoutWrapper = document.createElement('div');
+                layoutWrapper.className = `form-field p-4 mb-2 border rounded-lg relative ${selectedFieldId === field.id ? 'border-blue-500 bg-blue-50' : 'border-default'}`;
+                layoutWrapper.setAttribute('data-field-id', field.id);
+                layoutWrapper.setAttribute('data-field-type', 'columns');
+                const grid = document.createElement('div');
+                grid.className = 'grid grid-cols-2 gap-4';
+                field.columns.forEach((column, index) => {
+                    const colDiv = document.createElement('div');
+                    colDiv.className = 'layout-column border-default';
+                    colDiv.setAttribute('data-col-index', index);
+                    column.forEach(colField => colDiv.appendChild(createFieldElement(colField)));
+                    grid.appendChild(colDiv);
+                    initSortable(colDiv);
+                });
+                layoutWrapper.innerHTML = `<div class="flex justify-between items-start"><label class="block font-semibold mb-1">${field.label}</label><div class="flex gap-2 text-gray-400"><i class="fas fa-trash cursor-pointer hover:text-red-500 delete-btn" data-field-id="${field.id}"></i></div></div>`;
+                layoutWrapper.appendChild(grid);
+                return layoutWrapper;
+            };
+            
+            const renderProperties = () => {
+                if (!selectedFieldId) { propertiesPanel.innerHTML = '<p class="text-gray-500">Select a field to see its properties.</p>'; return; }
+                const field = getFieldById(selectedFieldId);
+                if (!field) return;
+
+                let propertiesHtml = `
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium">Field ID (for logic/calcs)</label>
+                        <input type="text" value="${field.id}" class="mt-1 block w-full p-2 border border-default rounded-md bg-gray-100" readonly>
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium">Label Text</label>
+                        <input type="text" value="${field.label}" data-property="label" class="mt-1 block w-full p-2 border border-default rounded-md shadow-sm">
+                    </div>
+                `;
+                if (field.type === 'calculation') {
+                    propertiesHtml += `<div class="mb-4"><label class="block text-sm font-medium">Formula</label><input type="text" value="${field.formula || ''}" data-property="formula" placeholder="e.g., [field_id_1] + [field_id_2]" class="mt-1 block w-full p-2 border border-default rounded-md"></div>`;
+                }
+                if (field.required) {
+                    propertiesHtml += `<div class="mb-4"><label class="block text-sm font-medium">Required Message</label><input type="text" value="${field.validation.requiredMessage || ''}" data-property="validation.requiredMessage" placeholder="e.g., This field is required" class="mt-1 block w-full p-2 border border-default rounded-md"></div>`;
+                }
+                
+                propertiesPanel.innerHTML = propertiesHtml;
+            };
+
+            // --- OUTPUTS ---
+            const updateOutputs = () => {
+                updateJsonOutput();
+                updateHtmlOutput();
+            };
+
+            const updateJsonOutput = () => {
+                jsonOutput.textContent = JSON.stringify({ fields: formFields }, null, 2);
+            };
+
+            const updateHtmlOutput = () => {
+                const { html } = generatePreviewHTMLAndJS();
+                htmlOutput.textContent = html;
+            };
+
+            // --- PREVIEW ---
+            const generateFieldHtml = (field) => {
+                let html = `<div class="mb-4" data-field-id="${field.id}">`;
+                const requiredAttr = field.required ? ' required' : '';
+                const placeholderAttr = field.placeholder ? ` placeholder="${field.placeholder}"` : '';
+                const minLengthAttr = field.validation?.minLength ? ` minlength="${field.validation.minLength}"` : '';
+                const maxLengthAttr = field.validation?.maxLength ? ` maxlength="${field.validation.maxLength}"` : '';
+                const minAttr = field.validation?.min ? ` min="${field.validation.min}"` : '';
+                const maxAttr = field.validation?.max ? ` max="${field.validation.max}"` : '';
+                const requiredMessageAttr = field.validation?.requiredMessage ? ` data-required-message="${field.validation.requiredMessage}"` : '';
+
+                if (field.type !== 'checkbox' && field.type !== 'columns') {
+                     html += `<label for="${field.id}" class="block font-medium mb-1">${field.label}${field.required ? ' <span class="text-red-500">*</span>' : ''}</label>`;
+                }
+
+                switch (field.type) {
+                    case 'textarea': html += `<textarea id="${field.id}" name="${field.id}" class="w-full p-2 border rounded"${placeholderAttr}${requiredAttr}${minLengthAttr}${maxLengthAttr}${requiredMessageAttr}></textarea>`; break;
+                    case 'select':
+                        html += `<select id="${field.id}" name="${field.id}" class="w-full p-2 border rounded"${requiredAttr}${requiredMessageAttr}>`;
+                        (field.options || []).forEach(opt => { html += `<option value="${opt}">${opt}</option>`; });
+                        html += `</select>`;
+                        break;
+                    case 'checkbox':
+                         html += `<div class="flex items-center"><input type="checkbox" id="${field.id}" name="${field.id}" value="${field.label}"${requiredAttr}${requiredMessageAttr}><label for="${field.id}" class="ml-2">${field.label}${field.required ? ' <span class="text-red-500">*</span>' : ''}</label></div>`;
+                        break;
+                    case 'radio':
+                        html += `<div>`;
+                        (field.options || []).forEach((opt, index) => {
+                            const optionId = `${field.id}-${index}`;
+                            html += `<label for="${optionId}" class="mr-4"><input type="radio" id="${optionId}" name="${field.id}" value="${opt}"${requiredAttr}${requiredMessageAttr}> ${opt}</label>`;
+                        });
+                        html += `</div>`;
+                        break;
+                    case 'starRating':
+                        html += `<div class="flex star-rating" data-max-stars="${field.maxStars || 5}">`;
+                        for (let i = 1; i <= (field.maxStars || 5); i++) html += `<svg class="w-6 h-6 text-gray-300 hover:text-yellow-400 transition-colors" data-star-value="${i}" fill="currentColor" viewBox="0 0 20 20"><path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z"/></svg>`;
+                        html += `<input type="hidden" id="${field.id}" name="${field.id}"${requiredAttr}${requiredMessageAttr}></div>`;
+                        break;
+                    case 'signature': html += `<div class="signature-pad-container bg-white"><canvas id="canvas-${field.id}"></canvas></div><input type="hidden" id="${field.id}" name="${field.id}">`; break;
+                    case 'calculation': html += `<input type="text" id="${field.id}" name="${field.id}" class="w-full p-2 border rounded bg-gray-100" readonly>`; break;
+                    case 'columns':
+                        html += `<div class="grid grid-cols-2 gap-4">`;
+                        field.columns.forEach(col => {
+                            html += `<div>`;
+                            col.forEach(colField => { html += generateFieldHtml(colField); });
+                            html += `</div>`;
+                        });
+                        html += `</div>`;
+                        break;
+                    default: html += `<input type="${field.type}" id="${field.id}" name="${field.id}" class="w-full p-2 border rounded"${placeholderAttr}${requiredAttr}${minLengthAttr}${maxLengthAttr}${minAttr}${maxAttr}${requiredMessageAttr}>`;
+                }
+                if (field.helpText) html += `<p class="text-sm text-gray-500 mt-1">${field.helpText}</p>`;
+                html += `</div>`;
+                return html;
+            };
+
+            const generatePreviewHTMLAndJS = () => {
+                let html = `
+                    <style>
+                        #preview-form label { font-weight: 500; }
+                        #preview-form input[type="text"],
+                        #preview-form input[type="email"],
+                        #preview-form input[type="password"],
+                        #preview-form input[type="number"],
+                        #preview-form input[type="date"],
+                        #preview-form textarea,
+                        #preview-form select {
+                            width: 100%;
+                            padding: 0.5rem;
+                            border: 1px solid #d2d6dc;
+                            border-radius: 0.375rem;
+                            margin-top: 0.25rem;
+                        }
+                        #preview-form .conditional-field { transition: all 0.3s; }
+                    </style>
+                `;
+                html += '<form id="preview-form" novalidate>\n';
+                const pages = [];
+                let currentPage = [];
+                
+                formFields.forEach(field => {
+                    if (field.type === 'page_break') {
+                        pages.push(currentPage);
+                        currentPage = [];
+                    } else {
+                        currentPage.push(field);
+                    }
+                });
+                pages.push(currentPage);
+
+                pages.forEach((pageFields, index) => {
+                    html += `<div class="form-page ${index === 0 ? 'active' : ''}" data-page-index="${index}">\n`;
+                    pageFields.forEach(field => { html += generateFieldHtml(field); });
+                    html += `</div>\n`;
+                });
+
+                if (pages.length > 1) {
+                    html += `<div class="flex justify-between mt-6"><button type="button" id="prev-btn" class="modal-button bg-gray-500 text-white font-bold py-2 px-4 rounded disabled:opacity-50" disabled>Previous</button><button type="button" id="next-btn" class="modal-button bg-blue-600 text-white font-bold py-2 px-4 rounded">Next</button></div>`;
+                }
+                html += '<button type="submit" id="submit-btn" class="modal-button bg-green-600 text-white font-bold py-2 px-4 rounded mt-6"' + (pages.length > 1 ? ' style="display:none;"' : '') + '>Submit</button>\n';
+                html += '</form>';
+
+                const flatFields = getAllFieldsFlat();
+                const calcFields = flatFields.filter(f => f.type === 'calculation');
+
+                const js = `
+                    (() => {
+                        const form = document.getElementById('preview-form');
+                        if (!form) return;
+                        const pages = form.querySelectorAll('.form-page');
+                        const nextBtn = form.querySelector('#next-btn');
+                        const prevBtn = form.querySelector('#prev-btn');
+                        const submitBtn = form.querySelector('#submit-btn');
+                        let currentPageIndex = 0;
+
+                        function updateButtonVisibility() {
+                            if (!nextBtn) return;
+                            prevBtn.disabled = currentPageIndex === 0;
+                            nextBtn.style.display = currentPageIndex === pages.length - 1 ? 'none' : 'inline-block';
+                            submitBtn.style.display = currentPageIndex === pages.length - 1 ? 'inline-block' : 'none';
+                        }
+
+                        function showPage(index) {
+                            pages.forEach((page, i) => page.classList.toggle('active', i === index));
+                            currentPageIndex = index;
+                            updateButtonVisibility();
+                        }
+
+                        if (nextBtn) nextBtn.addEventListener('click', () => { if (currentPageIndex < pages.length - 1) showPage(currentPageIndex + 1); });
+                        if (prevBtn) prevBtn.addEventListener('click', () => { if (currentPageIndex > 0) showPage(currentPageIndex - 1); });
+                        
+                        const calcRules = ${JSON.stringify(calcFields.map(f => ({target: f.id, formula: f.formula})))};
+                        function updateCalculations() {
+                            calcRules.forEach(rule => {
+                                const targetField = form.querySelector('#' + rule.target);
+                                if(!targetField || !rule.formula) return;
+                                try {
+                                    let formula = rule.formula;
+                                    const fieldIds = formula.match(/\\[([a-zA-Z0-9_]+)\\]/g) || [];
+                                    fieldIds.forEach(idWithBrackets => {
+                                        const id = idWithBrackets.replace(/\\[|\\]/g, '');
+                                        const sourceField = form.querySelector('#' + id);
+                                        const value = parseFloat(sourceField.value) || 0;
+                                        formula = formula.replace(idWithBrackets, String(value));
+                                    });
+                                    targetField.value = eval(formula);
+                                } catch(e) { targetField.value = 'Error'; }
+                            });
+                        }
+
+                        form.addEventListener('input', () => { updateCalculations(); });
+                        document.querySelectorAll('.signature-pad-container canvas').forEach(canvas => new SignaturePad(canvas));
+                        updateCalculations();
+                        if(pages.length > 1) updateButtonVisibility();
+                    })();
+                `;
+
+                return { html, js };
+            };
+
+            const showPreview = () => {
+                const { html, js } = generatePreviewHTMLAndJS();
+                previewContent.innerHTML = html;
+                const scriptTag = document.createElement('script');
+                scriptTag.textContent = js;
+                previewContent.appendChild(scriptTag);
+                previewModal.classList.remove('hidden');
+                previewModal.classList.add('flex');
+            };
+
+            const hidePreview = () => {
+                previewModal.classList.add('hidden');
+                previewModal.classList.remove('flex');
+            };
+
+            // --- THEMES & SAVE/LOAD ---
+            const applyTheme = (theme) => {
+                mainBody.className = `transition-colors duration-300 ${theme}`;
+                renderCanvas();
+            };
+
+            const saveForm = () => {
+                localStorage.setItem('formBuilderData', JSON.stringify(formFields));
+                saveConfirm.classList.remove('opacity-0');
+                setTimeout(() => saveConfirm.classList.add('opacity-0'), 2000);
+            };
+
+            const loadForm = () => {
+                const savedData = localStorage.getItem('formBuilderData');
+                if (savedData) {
+                    formFields = JSON.parse(savedData);
+                    selectedFieldId = null;
+                    renderCanvas();
+                    renderProperties();
+                } else {
+                    alert('No saved form data found.');
+                }
+            };
+
+            const showConfirmModal = (callback) => {
+                confirmModal.classList.remove('hidden');
+                confirmModal.classList.add('flex');
+                
+                const okListener = () => {
+                    callback(true);
+                    hideConfirmModal();
+                    confirmOkBtn.removeEventListener('click', okListener);
+                    confirmCancelBtn.removeEventListener('click', cancelListener);
+                };
+                const cancelListener = () => {
+                    callback(false);
+                    hideConfirmModal();
+                    confirmOkBtn.removeEventListener('click', okListener);
+                    confirmCancelBtn.removeEventListener('click', cancelListener);
+                };
+
+                confirmOkBtn.addEventListener('click', okListener);
+                confirmCancelBtn.addEventListener('click', cancelListener);
+            };
+
+            const hideConfirmModal = () => {
+                confirmModal.classList.add('hidden');
+                confirmModal.classList.remove('flex');
+            };
+            
+            // --- EVENT LISTENERS ---
+            const setupEventListeners = () => {
+                formCanvas.addEventListener('click', (e) => {
+                    const fieldWrapper = e.target.closest('.form-field, .page-break');
+                    if (e.target.classList.contains('delete-btn') || e.target.classList.contains('duplicate-btn')) {
+                        const fieldId = e.target.dataset.fieldId;
+                        if (e.target.classList.contains('delete-btn')) {
+                            deleteFieldById(fieldId);
+                        } else { // Duplicate
+                            const originalField = getFieldById(fieldId);
+                            if (originalField) {
+                                const newField = deepClone(originalField);
+                                newField.id = `field_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                                findAndInsertField(fieldId, newField);
+                            }
+                        }
+                        if (selectedFieldId === fieldId) {
+                            selectedFieldId = null;
+                            renderProperties();
+                        }
+                        renderCanvas();
+                        return;
+                    }
+                    if (fieldWrapper) {
+                        selectedFieldId = fieldWrapper.dataset.fieldId;
+                        renderCanvas();
+                        renderProperties();
+                    }
+                });
+
+                propertiesPanel.addEventListener('input', (e) => {
+                    if (!selectedFieldId) return;
+                    const field = getFieldById(selectedFieldId);
+                    if (!field) return;
+
+                    const propertyPath = e.target.dataset.property;
+                    let value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+
+                    const pathParts = propertyPath.split('.');
+                    let current = field;
+                    for (let i = 0; i < pathParts.length - 1; i++) {
+                        if (!current[pathParts[i]]) current[pathParts[i]] = {};
+                        current = current[pathParts[i]];
+                    }
+                    
+                    if (propertyPath.includes('options')) {
+                         value = e.target.value.split('\n');
+                    }
+                    
+                    current[pathParts[pathParts.length - 1]] = value;
+                    renderCanvas();
+                    if(document.activeElement === e.target) renderProperties();
+                });
+
+                themeSelector.addEventListener('change', (e) => applyTheme(e.target.value));
+                saveBtn.addEventListener('click', saveForm);
+                loadBtn.addEventListener('click', loadForm);
+                previewBtn.addEventListener('click', showPreview);
+                clearBtn.addEventListener('click', () => {
+                    showConfirmModal((confirmed) => {
+                        if (confirmed) {
+                            formFields = [];
+                            selectedFieldId = null;
+                            renderCanvas();
+                            renderProperties();
+                        }
+                    });
+                });
+                closePreviewBtn.addEventListener('click', hidePreview);
+                previewModalOverlay.addEventListener('click', hidePreview);
+            };
+            
+            // --- INITIALIZATION ---
+            const init = () => {
+                renderToolbox();
+                initSortable(formCanvas);
+                setupEventListeners();
+                applyTheme('theme-light');
+            };
+
+            return { init };
+        })();
+
+        document.addEventListener('DOMContentLoaded', FormBuilder.init);
+    </script>
+</body>
+</html>
